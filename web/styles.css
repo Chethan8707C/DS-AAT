@@ -853,6 +853,35 @@ textarea:focus {
   background: #1557b0;
 }
 
+.gps-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gps-mode-toggle input {
+  accent-color: #1a73e8;
+  cursor: pointer;
+}
+
+.arrival-banner {
+  background: #ecfdf5;
+  border-bottom: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .live-status-bar {
   background: #eff6ff;
   border-bottom: 1px solid #bfdbfe;

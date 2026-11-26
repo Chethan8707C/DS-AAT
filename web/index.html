@@ -130,17 +130,22 @@
       </form>
     </div>
 
-    <!-- Live Moving Status Bar (shown only when GPS tracking or route movement is active) -->
+    <!-- Live Moving Status Bar (shown only during active journey or locating) -->
     <div id="live-status-bar" class="live-status-bar hidden" role="status" aria-live="polite">
       <div class="live-status-head">
         <span class="live-pulse-dot" aria-hidden="true"></span>
-        <strong id="live-status-title">Live location active</strong>
+        <strong id="live-status-title">Journey active</strong>
         <div class="live-status-actions">
           <button id="btn-live-recenter" type="button" class="mini-btn hidden" title="Center map on your moving location">Center</button>
-          <button id="btn-live-stop" type="button" class="mini-btn danger" title="Stop live location tracking">Stop</button>
+          <button id="btn-live-stop" type="button" class="mini-btn danger" title="End active route early">End Route</button>
         </div>
       </div>
       <div id="live-status-sub" class="live-status-sub">Detecting your current stop...</div>
+    </div>
+
+    <div id="arrival-banner" class="arrival-banner hidden" role="status">
+      <span id="arrival-banner-text"></span>
+      <button id="btn-dismiss-arrival" type="button" class="mini-btn" aria-label="Dismiss">OK</button>
     </div>
 
     <div class="gm-directions-body">
@@ -151,12 +156,13 @@
         <span id="result-meta" class="result-meta">Enter starting point and destination to show route on map.</span>
       </div>
 
-      <!-- Live Moving Controls (shown when an active route is displayed) -->
+      <!-- Start Route Controls (journey only starts when clicking Start Route) -->
       <div id="live-controls-bar" class="live-controls-bar hidden">
-        <span class="live-controls-label">On the move?</span>
+        <label class="gps-mode-toggle" title="Check to track using your real device GPS instead of route movement preview">
+          <input id="chk-use-gps" type="checkbox"> Live GPS
+        </label>
         <div class="live-controls-btns">
-          <button id="btn-live-gps" type="button" class="btn-live-chip" title="Follow your real GPS location and auto-update stops while moving">Live GPS</button>
-          <button id="btn-sim-move" type="button" class="btn-live-chip primary" title="Preview moving along this route to see stops update live">&#9654; Move Along Route</button>
+          <button id="btn-start-route" type="button" class="btn-live-chip primary" title="Start journey now — updates location while moving and ends automatically at destination">&#9654; Start Route</button>
         </div>
       </div>
 
@@ -199,8 +205,8 @@
   <!-- Expand button when panel is collapsed -->
   <button id="btn-expand-directions" type="button" class="gm-expand-fab hidden">Directions &#10095;</button>
 
-  <!-- Google Maps-style Live Location (GPS) button above zoom controls -->
-  <button id="btn-my-location" type="button" class="gm-gps-fab" title="Track my live location (auto-updates route when moving)" aria-label="Track my live location">
+  <!-- Google Maps-style Locate My Stop button above zoom controls -->
+  <button id="btn-my-location" type="button" class="gm-gps-fab" title="Locate my current bus stop on map" aria-label="Locate my current bus stop">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3.2"></circle>
       <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
