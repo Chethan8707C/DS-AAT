@@ -67,6 +67,7 @@ public final class JourneyWebServer {
             BMTC-KIA-7A                  = [Bommanahalli, Silk Board, HSR Layout, Marathahalli, Hebbal, Kempegowda Airport]
             BMTC-256M                    = [Majestic, Malleshwaram, Yeshwanthpur, Peenya, Jalahalli, Nelamangala]
             BMTC-215N                    = [KR Market, Basavanagudi, Jayanagar, JP Nagar, Banashankari, Kanakapura]
+            BMTC-401K                    = [Kengeri, Rajarajeshwari Nagar, Vijayanagar, Yeshwanthpur, Hebbal, Yelahanka]
             BMTC-242                     = [Majestic, Vijayanagar, Magadi]
             BMTC-285M                    = [Yelahanka, Doddaballapura]
             # Intercity KSRTC Express & Highway Corridors
@@ -78,7 +79,7 @@ public final class JourneyWebServer {
             KSRTC-Mysuru-NonStop         = [Bengaluru, Bidadi, Ramanagara, Channapatna, Maddur, Mandya, Srirangapatna, Mysuru]
             KSRTC-Ooty-Express           = [Mysuru, Nanjangud, Gundlupet, Chamarajanagar, Kollegal, Yelandur, Hanur, Ooty, Coimbatore]
             KSRTC-Hassan-Sarige          = [Mysuru, KR Nagar, Holenarasipura, Hassan, Channarayapatna, Nagamangala, Kunigal, Nelamangala, Bengaluru]
-            KSRTC-Malavalli-Sarige       = [Bengaluru, Kanakapura, Malavalli, T Narasipura, Mysuru]
+            KSRTC-Malavalli-Sarige       = [Bengaluru, Banashankari, Kanakapura, Malavalli, T Narasipura, Mysuru]
             KSRTC-Kodagu-Flybus          = [Bengaluru, Mysuru, Hunsur, Periyapatna, Kushalnagar, Madikeri, Virajpet, Gonikoppal, Ponnampet, Mangaluru]
             KSRTC-Sakleshpur-Sarige      = [Madikeri, Somwarpet, Sakleshpur, Hassan]
             # Malnad & Coastal KSRTC Services
@@ -124,6 +125,7 @@ public final class JourneyWebServer {
             BMTC-KIA-9  = [Majestic, Bengaluru, Mekhri Circle, Hebbal, Nagawara, Manyata Tech Park, Yelahanka, Jakkur, Devanahalli, Kempegowda Airport]
             BMTC-KIA-7A = [Bommanahalli, Silk Board, HSR Layout, Marathahalli, Hebbal, Kempegowda Airport]
             BMTC-256M   = [Majestic, Malleshwaram, Yeshwanthpur, Peenya, Jalahalli, Nelamangala]
+            BMTC-401K   = [Kengeri, Rajarajeshwari Nagar, Vijayanagar, Yeshwanthpur, Hebbal, Yelahanka]
             """;
 
     private final Path webRoot;

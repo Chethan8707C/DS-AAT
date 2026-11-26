@@ -241,13 +241,17 @@ public final class JourneyPlanner {
             }
         }
 
-        // Also include stop-minimizing route path if it transfers at a different hub or uses different lines.
+        int maxAllowedAltBuses = primary.getBusCount() + 1;
+
+        // Include stop-minimizing path only when it is a sensible nearby alternative (within +1 bus).
         if (network.getTotalStopAppearances() <= 10_000) {
             StopPathComparison minStop =
                     findMinStopPathForComparison(source, destination, baseInactive);
             JourneyResult stopJourney = toJourneyResultFromStopComparison(
                     primary.getSource(), primary.getDestination(), minStop, baseInactive);
-            if (stopJourney != null && seenKeys.add(journeyKey(stopJourney))) {
+            if (stopJourney != null
+                    && stopJourney.getBusCount() <= maxAllowedAltBuses
+                    && seenKeys.add(journeyKey(stopJourney))) {
                 results.add(stopJourney);
             }
         }
@@ -267,7 +271,7 @@ public final class JourneyPlanner {
         while (!exclusionQueue.isEmpty() && results.size() < maxAlternatives && budget-- > 0) {
             Set<String> excl = exclusionQueue.poll();
             JourneyResult candidate = findMinBusJourney(source, destination, excl);
-            if (!candidate.isReachable()) {
+            if (!candidate.isReachable() || candidate.getBusCount() > maxAllowedAltBuses) {
                 continue;
             }
             // Report inactive routes as the caller's actual closed routes while keeping the candidate path.

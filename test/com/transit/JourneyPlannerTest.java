@@ -159,6 +159,17 @@ public final class JourneyPlannerTest {
             throw new AssertionError("Expected Bommanahalli -> Hubballi in 2 buses, got: " + bommaHubli.bodyAsString());
         }
 
+        // Kengeri -> Domlur inside Bengaluru must stay within the city (2 buses, zero Kanakapura detour)
+        HttpResult kengeriDomlur = server.apiQuery(
+                "{\"source\":\"Kengeri\",\"destination\":\"Domlur\",\"inactiveRoutes\":[],\"logToDb\":false}");
+        String kdBody = kengeriDomlur.bodyAsString();
+        Map<String, Object> kdJson = JsonCodec.parseObject(kdBody);
+        if (!Boolean.TRUE.equals(kdJson.get("reachable"))
+                || !"2".equals(String.valueOf(kdJson.get("busCount")))
+                || kdBody.contains("Kanakapura")) {
+            throw new AssertionError("Expected Kengeri -> Domlur in 2 buses with zero Kanakapura detour, got: " + kdBody);
+        }
+
         // Bengaluru local preset must also work cleanly
         HttpResult bengaluruPreset = server.apiApplyPreset("{\"preset\":\"bengaluru\"}");
         if (bengaluruPreset.status() != 200) {
