@@ -766,6 +766,187 @@ textarea:focus {
   background: #dc2626;
 }
 
+.legend-dot.live {
+  background: #1a73e8;
+  box-shadow: 0 0 0 2px #bfdbfe;
+}
+
+/* Google Maps-style Live Location FAB & Moving Controls */
+.gm-gps-fab {
+  position: fixed;
+  right: 15px;
+  bottom: 118px;
+  z-index: 700;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  color: #334155;
+  box-shadow: var(--shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gm-gps-fab:hover {
+  background: #f8fafc;
+  color: #1a73e8;
+}
+
+.gm-gps-fab.is-active {
+  background: #e8f0fe;
+  color: #1a73e8;
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.2), var(--shadow-sm);
+}
+
+.live-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.live-controls-label {
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.live-controls-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-live-chip {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.btn-live-chip:hover {
+  background: #f1f5f9;
+}
+
+.btn-live-chip.primary {
+  background: #1a73e8;
+  border-color: #1a73e8;
+  color: #ffffff;
+}
+
+.btn-live-chip.primary:hover {
+  background: #1557b0;
+}
+
+.live-status-bar {
+  background: #eff6ff;
+  border-bottom: 1px solid #bfdbfe;
+  padding: 9px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.live-status-bar.is-arrived {
+  background: #ecfdf5;
+  border-bottom-color: #a7f3d0;
+}
+
+.live-status-bar.is-error {
+  background: #fef2f2;
+  border-bottom-color: #fecaca;
+}
+
+.live-status-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  color: #1e3a8a;
+}
+
+.live-status-bar.is-arrived .live-status-head {
+  color: #065f46;
+}
+
+.live-status-bar.is-error .live-status-head {
+  color: #991b1b;
+}
+
+.live-status-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.live-status-sub {
+  font-size: 0.76rem;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.live-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #1a73e8;
+  box-shadow: 0 0 0 0 rgba(26, 115, 232, 0.55);
+  animation: livePulse 1.6s infinite;
+  flex-shrink: 0;
+}
+
+.live-status-bar.is-arrived .live-pulse-dot {
+  background: #16a34a;
+  animation: none;
+}
+
+.live-status-bar.is-error .live-pulse-dot {
+  background: #dc2626;
+  animation: none;
+}
+
+.gm-leaflet-live-wrap {
+  background: transparent;
+  border: none;
+}
+
+.live-user-pin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1a73e8;
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.45), 0 0 0 0 rgba(26, 115, 232, 0.5);
+  animation: livePulse 1.8s infinite;
+}
+
+@keyframes livePulse {
+  0% {
+    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.45), 0 0 0 0 rgba(26, 115, 232, 0.55);
+  }
+  70% {
+    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.45), 0 0 0 12px rgba(26, 115, 232, 0);
+  }
+  100% {
+    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.45), 0 0 0 0 rgba(26, 115, 232, 0);
+  }
+}
+
 .legend-line {
   width: 16px;
   height: 3.5px;

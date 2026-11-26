@@ -368,6 +368,24 @@
     roadGeomCache: loadRoadGeomCache(),
     roadGeomInFlight: new Map(),
     roadQuerySeq: 0,
+    live: {
+      mode: "off", // "off" | "gps" | "sim"
+      watchId: null,
+      simTimer: null,
+      simFrames: [],
+      simIndex: 0,
+      simStopOrder: [],
+      followCamera: true,
+      hasZoomedGps: false,
+      userLatLng: null,
+      accuracyM: 25,
+      nearestStop: null,
+      nearestKm: 0,
+      marker: null,
+      accuracyCircle: null,
+      arrived: false,
+      errorMsg: ""
+    },
     viewBox: { x: 0, y: 0, w: 920, h: 520 },
     drag: null,
     tileErrors: 0
@@ -454,6 +472,15 @@
     comparisonTitle: document.getElementById("comparison-title"),
     comparisonTag: document.getElementById("comparison-tag"),
     comparisonText: document.getElementById("comparison-text"),
+    btnMyLocation: document.getElementById("btn-my-location"),
+    liveControlsBar: document.getElementById("live-controls-bar"),
+    btnLiveGps: document.getElementById("btn-live-gps"),
+    btnSimMove: document.getElementById("btn-sim-move"),
+    liveStatusBar: document.getElementById("live-status-bar"),
+    liveStatusTitle: document.getElementById("live-status-title"),
+    liveStatusSub: document.getElementById("live-status-sub"),
+    btnLiveRecenter: document.getElementById("btn-live-recenter"),
+    btnLiveStop: document.getElementById("btn-live-stop"),
     btnRunTests: document.getElementById("btn-run-tests"),
     testSummaryBar: document.getElementById("test-summary-bar"),
     testTableBody: document.getElementById("test-table-body")
@@ -464,6 +491,7 @@
   let leafletBgLayer = null;
   let leafletHighlightLayer = null;
   let leafletMarkerLayer = null;
+  let leafletLocationLayer = null;
 
   function initLeafletMap() {
     if (typeof window.L === "undefined") {
@@ -498,6 +526,14 @@
     leafletBgLayer = window.L.layerGroup().addTo(leafletMap);
     leafletHighlightLayer = window.L.layerGroup().addTo(leafletMap);
     leafletMarkerLayer = window.L.layerGroup().addTo(leafletMap);
+    leafletLocationLayer = window.L.layerGroup().addTo(leafletMap);
+
+    leafletMap.on("dragstart", () => {
+      if (state.live.mode !== "off") {
+        state.live.followCamera = false;
+        renderLiveBar();
+      }
+    });
 
     let lastZoomDetailed = leafletMap.getZoom() >= 8;
     leafletMap.on("zoomend", () => {
@@ -542,6 +578,7 @@
   }
 
   function applyNetworkState(data, suggestedQuery) {
+    stopLiveTracking({ keepDot: false });
     state.savedName = data.savedName || "";
     state.routes = data.routes || [];
     state.stops = data.stops || [];
@@ -686,6 +723,9 @@
     els.schematicWrap.classList.toggle("hidden", isStreet);
     els.btnModeStreet.classList.toggle("active", isStreet);
     els.btnModeSchematic.classList.toggle("active", !isStreet);
+    if (els.btnMyLocation) {
+      els.btnMyLocation.classList.toggle("hidden", !isStreet);
+    }
     if (isStreet) {
       els.tileFallbackBanner.classList.add("hidden");
       setTimeout(() => leafletMap.invalidateSize(), 40);
@@ -873,7 +913,9 @@
   }
 
   // ---- Query & Directions Rendering ----
-  async function runQuery(shouldFit = false) {
+  async function runQuery(shouldFit = false, options = {}) {
+    const isLiveMove = Boolean(options && options.isLiveMove);
+    const skipDbLog = Boolean(options && options.skipDbLog);
     const source = els.inputSource.value.trim();
     const destination = els.inputDest.value.trim();
     if (!source || !destination) {
@@ -894,7 +936,8 @@
           source,
           destination,
           inactiveRoutes: Array.from(state.inactiveRoutes),
-          includeStopComparison: true
+          includeStopComparison: true,
+          logToDb: !skipDbLog
         })
       });
       if (mySeq !== state.querySeq) {
@@ -905,8 +948,11 @@
       state.selectedAltIndex = 0;
       renderResultCard(res);
       renderRouteManager();
+      renderLiveBar();
       renderActiveMap(shouldFit);
-      refreshQueryHistory();
+      if (!isLiveMove) {
+        refreshQueryHistory();
+      }
     } catch (err) {
       if (err.name === "AbortError") {
         return;
@@ -924,6 +970,7 @@
     els.resultDetails.classList.add("hidden");
     els.resultUnreachable.classList.add("hidden");
     els.comparisonBox.classList.add("hidden");
+    renderLiveBar();
   }
 
   function renderResultCard(res) {
@@ -1504,6 +1551,402 @@
 
     state.roadGeomInFlight.set(cacheKey, promise);
     return promise;
+  }
+
+  // ---- Live Location Tracking & Moving Route Updates ----
+  function haversineKm(a, b) {
+    if (!a || !b) return Infinity;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(b[0] - a[0]);
+    const dLng = toRad(b[1] - a[1]);
+    const lat1 = toRad(a[0]);
+    const lat2 = toRad(b[0]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function getBestStopCoord(name) {
+    if (!name) return null;
+    if (state.customDraggedCoords[name]) return state.customDraggedCoords[name];
+    if (state.geocodedCoords[name]) return state.geocodedCoords[name];
+    if (KNOWN_GEO_COORDS[name]) return KNOWN_GEO_COORDS[name];
+    if (state.geoCoords.has(name)) return state.geoCoords.get(name);
+    return null;
+  }
+
+  function findNearestStop(lat, lng, candidateList) {
+    const pos = [lat, lng];
+    const hasCustomList = Array.isArray(candidateList) && candidateList.length > 0;
+    const stopsPool = hasCustomList
+      ? candidateList
+      : state.stops.filter((s) =>
+        Boolean(state.customDraggedCoords[s] || state.geocodedCoords[s] || KNOWN_GEO_COORDS[s])
+      );
+    const effectivePool = stopsPool.length > 0 ? stopsPool : state.stops;
+
+    let bestStop = null;
+    let bestCoord = null;
+    let bestKm = Infinity;
+    effectivePool.forEach((name) => {
+      const c = getBestStopCoord(name);
+      if (!c) return;
+      const d = haversineKm(pos, c);
+      if (d < bestKm) {
+        bestKm = d;
+        bestStop = name;
+        bestCoord = c;
+      }
+    });
+    return bestStop ? { stop: bestStop, coord: bestCoord, km: bestKm } : null;
+  }
+
+  function formatDistLabel(km) {
+    if (!Number.isFinite(km)) return "";
+    return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+  }
+
+  function renderLiveMarker(lat, lng, accuracyM) {
+    if (!leafletMap || !leafletLocationLayer) return;
+    const pos = [lat, lng];
+    const clampedAcc = Math.max(20, Math.min(accuracyM || 30, 1500));
+
+    if (state.live.accuracyCircle && leafletLocationLayer.hasLayer(state.live.accuracyCircle)) {
+      state.live.accuracyCircle.setLatLng(pos).setRadius(clampedAcc);
+    } else {
+      state.live.accuracyCircle = window.L.circle(pos, {
+        radius: clampedAcc,
+        color: "#1a73e8",
+        weight: 1,
+        opacity: 0.45,
+        fillColor: "#4285f4",
+        fillOpacity: 0.14
+      }).addTo(leafletLocationLayer);
+    }
+
+    if (state.live.marker && leafletLocationLayer.hasLayer(state.live.marker)) {
+      state.live.marker.setLatLng(pos);
+    } else {
+      const icon = window.L.divIcon({
+        className: "gm-leaflet-live-wrap",
+        html: `<div class="live-user-pin"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+      state.live.marker = window.L.marker(pos, {
+        icon,
+        zIndexOffset: 900,
+        interactive: true
+      }).addTo(leafletLocationLayer);
+      state.live.marker.bindTooltip("Your live location", { direction: "top", offset: [0, -10] });
+    }
+  }
+
+  function renderLiveBar() {
+    const live = state.live;
+    const isRunning = live.mode !== "off";
+    const active = getDisplayedJourney();
+    const canShowRouteControls = !isRunning
+      && Boolean(active && active.reachable && active.busCount > 0)
+      && !state.isTruncatedPreview
+      && (active.legs || []).length <= 12;
+
+    if (els.btnMyLocation) {
+      els.btnMyLocation.classList.toggle("is-active", live.mode === "gps");
+    }
+    if (els.liveControlsBar) {
+      els.liveControlsBar.classList.toggle("hidden", !canShowRouteControls);
+    }
+    if (!els.liveStatusBar) return;
+
+    if (!isRunning && !live.errorMsg) {
+      els.liveStatusBar.classList.add("hidden");
+      els.liveStatusBar.classList.remove("is-arrived", "is-error");
+      return;
+    }
+
+    els.liveStatusBar.classList.remove("hidden");
+    els.liveStatusBar.classList.toggle("is-arrived", Boolean(live.arrived));
+    els.liveStatusBar.classList.toggle("is-error", Boolean(live.errorMsg && !isRunning));
+    if (els.btnLiveRecenter) {
+      els.btnLiveRecenter.classList.toggle("hidden", !isRunning || live.followCamera || !live.userLatLng);
+    }
+    if (els.btnLiveStop) {
+      els.btnLiveStop.textContent = live.errorMsg && !isRunning ? "Dismiss" : "Stop";
+    }
+  }
+
+  function stopLiveTracking(opts = {}) {
+    const keepDot = Boolean(opts && opts.keepDot);
+    if (state.live.watchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(state.live.watchId);
+      state.live.watchId = null;
+    }
+    if (state.live.simTimer !== null) {
+      clearInterval(state.live.simTimer);
+      state.live.simTimer = null;
+    }
+    state.live.mode = "off";
+    state.live.simFrames = [];
+    state.live.simIndex = 0;
+    state.live.simStopOrder = [];
+    state.live.nearestStop = null;
+    state.live.nearestKm = 0;
+    state.live.arrived = false;
+    state.live.hasZoomedGps = false;
+    state.live.errorMsg = "";
+    if (!keepDot) {
+      state.live.userLatLng = null;
+      state.live.marker = null;
+      state.live.accuracyCircle = null;
+      if (leafletLocationLayer) {
+        leafletLocationLayer.clearLayers();
+      }
+    }
+    renderLiveBar();
+  }
+
+  async function handleLivePosition(lat, lng, accuracyM, sourceMode, simFrame = null) {
+    if (state.live.mode !== sourceMode) return;
+    state.live.errorMsg = "";
+    state.live.userLatLng = [lat, lng];
+    state.live.accuracyM = accuracyM || 25;
+    renderLiveMarker(lat, lng, state.live.accuracyM);
+
+    if (state.live.followCamera && leafletMap && state.mapMode === "street") {
+      if (sourceMode === "gps" && !state.live.hasZoomedGps) {
+        state.live.hasZoomedGps = true;
+        leafletMap.setView([lat, lng], Math.max(leafletMap.getZoom(), 11), { animate: true });
+      } else {
+        leafletMap.panTo([lat, lng], { animate: true, duration: 0.25 });
+      }
+    }
+
+    const dst = els.inputDest.value.trim();
+    let candidateStops = null;
+    if (sourceMode === "sim" && simFrame) {
+      candidateStops = simFrame.pairStops || null;
+    }
+    const nearest = findNearestStop(lat, lng, candidateStops);
+    if (!nearest) {
+      renderLiveBar();
+      return;
+    }
+
+    const isLastSimFrame = sourceMode === "sim" && state.live.simIndex >= state.live.simFrames.length - 1;
+    const isNearDestGps = sourceMode === "gps" && dst && nearest.stop === dst && nearest.km <= 0.35;
+
+    if (isLastSimFrame || isNearDestGps) {
+      state.live.arrived = true;
+      state.live.nearestStop = dst || nearest.stop;
+      state.live.nearestKm = nearest.km;
+      if (dst) {
+        els.inputSource.value = dst;
+      }
+      els.liveStatusTitle.textContent = `Arrived at ${dst || nearest.stop}!`;
+      els.liveStatusSub.textContent = sourceMode === "sim"
+        ? "Trip simulation complete — destination reached."
+        : `Live GPS · Within ${formatDistLabel(nearest.km)} of your destination.`;
+      if (state.live.simTimer !== null) {
+        clearInterval(state.live.simTimer);
+        state.live.simTimer = null;
+      }
+      renderLiveBar();
+      if (dst) {
+        await runQuery(false, { isLiveMove: true, skipDbLog: true });
+      }
+      return;
+    }
+
+    const prevStop = state.live.nearestStop;
+    state.live.nearestStop = nearest.stop;
+    state.live.nearestKm = nearest.km;
+
+    els.liveStatusTitle.textContent = sourceMode === "gps" ? "Live GPS Active" : "Moving Along Route";
+    const distStr = formatDistLabel(nearest.km);
+    if (sourceMode === "sim" && simFrame) {
+      els.liveStatusSub.textContent =
+        `Near ${nearest.stop} (${distStr}) · Riding ${simFrame.routeName}${dst ? ` \u2192 ${dst}` : ""}`;
+    } else {
+      els.liveStatusSub.textContent = dst
+        ? `Nearest stop: ${nearest.stop} (${distStr}) · Updating route to ${dst}`
+        : `Nearest stop: ${nearest.stop} (${distStr}) · Enter a destination to navigate`;
+    }
+    renderLiveBar();
+
+    if (nearest.stop !== prevStop) {
+      els.inputSource.value = nearest.stop;
+      if (dst && (!state.lastResult || state.lastResult.source !== nearest.stop || state.lastResult.destination !== dst)) {
+        await runQuery(false, { isLiveMove: true, skipDbLog: true });
+      }
+    }
+  }
+
+  function startLiveGps() {
+    if (!navigator.geolocation) {
+      stopLiveTracking({ keepDot: false });
+      state.live.errorMsg = "Browser GPS is unavailable — use 'Move Along Route' to preview movement.";
+      els.liveStatusTitle.textContent = "GPS Not Supported";
+      els.liveStatusSub.textContent = state.live.errorMsg;
+      renderLiveBar();
+      return;
+    }
+
+    if (state.live.mode === "gps") {
+      stopLiveTracking({ keepDot: false });
+      return;
+    }
+
+    stopLiveTracking({ keepDot: false });
+    if (state.mapMode !== "street" && leafletMap) {
+      switchMapMode("street");
+    }
+    state.live.mode = "gps";
+    state.live.followCamera = true;
+    els.liveStatusTitle.textContent = "Locating via GPS...";
+    els.liveStatusSub.textContent = "Waiting for device location — allow location permission if asked.";
+    renderLiveBar();
+
+    state.live.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (state.live.mode !== "gps") return;
+        handleLivePosition(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.accuracy || 30,
+          "gps"
+        );
+      },
+      (err) => {
+        if (state.live.mode !== "gps") return;
+        stopLiveTracking({ keepDot: false });
+        state.live.errorMsg = err && err.code === 1
+          ? "Location permission was denied — allow access or use 'Move Along Route' on any route."
+          : "GPS signal unavailable — try 'Move Along Route' to preview moving updates.";
+        els.liveStatusTitle.textContent = "GPS Unavailable";
+        els.liveStatusSub.textContent = state.live.errorMsg;
+        renderLiveBar();
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+  }
+
+  function samplePolylineSegment(points, count) {
+    if (!points || points.length === 0) return [];
+    if (points.length === 1 || count <= 1) return [points[0]];
+    const cum = [0];
+    for (let i = 1; i < points.length; i++) {
+      cum.push(cum[i - 1] + haversineKm(points[i - 1], points[i]));
+    }
+    const total = cum[cum.length - 1];
+    if (total <= 0) {
+      return Array.from({ length: count }, () => points[0]);
+    }
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const target = (k / (count - 1)) * total;
+      let idx = 1;
+      while (idx < cum.length - 1 && cum[idx] < target) idx++;
+      const prevD = cum[idx - 1];
+      const segD = Math.max(1e-9, cum[idx] - prevD);
+      const t = Math.max(0, Math.min(1, (target - prevD) / segD));
+      out.push([
+        points[idx - 1][0] + (points[idx][0] - points[idx - 1][0]) * t,
+        points[idx - 1][1] + (points[idx][1] - points[idx - 1][1]) * t
+      ]);
+    }
+    return out;
+  }
+
+  async function buildSimulationFrames(res) {
+    const legs = res && res.reachable && res.busCount > 0 ? (res.legs || []) : [];
+    const frames = [];
+    const stepsPerSegment = 6;
+
+    for (const leg of legs) {
+      const slice = getLegStopSlice(leg.routeName, leg.boardStop, leg.alightStop);
+      const stopsWithCoords = [];
+      slice.forEach((s) => {
+        const c = getBestStopCoord(s);
+        if (c) stopsWithCoords.push({ stop: s, coord: c });
+      });
+      if (stopsWithCoords.length < 2) continue;
+
+      const wpCoords = stopsWithCoords.map((w) => w.coord);
+      const cacheKey = wpCoords.length <= 16 ? buildRoadCacheKey(wpCoords) : null;
+      let roadPts = cacheKey ? state.roadGeomCache[cacheKey] : null;
+      if (!roadPts && cacheKey) {
+        roadPts = await fetchLegRoadCoordinates(wpCoords, cacheKey);
+      }
+      const linePts = Array.isArray(roadPts) && roadPts.length >= 2 ? roadPts : wpCoords;
+
+      let lineCursor = 0;
+      for (let i = 0; i + 1 < stopsWithCoords.length; i++) {
+        const a = stopsWithCoords[i];
+        const b = stopsWithCoords[i + 1];
+        let bestB = lineCursor;
+        let bestBDist = Infinity;
+        for (let j = lineCursor; j < linePts.length; j++) {
+          const d = haversineKm(linePts[j], b.coord);
+          if (d < bestBDist) {
+            bestBDist = d;
+            bestB = j;
+          }
+        }
+        const subPts = [a.coord, ...linePts.slice(lineCursor, bestB + 1), b.coord];
+        const sampled = samplePolylineSegment(subPts, stepsPerSegment);
+        const startFrameIdx = frames.length === 0 ? 0 : 1;
+        for (let sIdx = startFrameIdx; sIdx < sampled.length; sIdx++) {
+          frames.push({
+            lat: sampled[sIdx][0],
+            lng: sampled[sIdx][1],
+            routeName: leg.routeName,
+            pairStops: [a.stop, b.stop]
+          });
+        }
+        lineCursor = bestB;
+      }
+    }
+    return frames;
+  }
+
+  async function startSimulatedMove() {
+    const active = getDisplayedJourney();
+    if (!active || !active.reachable || active.busCount <= 0) return;
+
+    stopLiveTracking({ keepDot: false });
+    if (state.mapMode !== "street" && leafletMap) {
+      switchMapMode("street");
+    }
+
+    state.live.mode = "sim";
+    state.live.followCamera = true;
+    els.liveStatusTitle.textContent = "Preparing Moving Preview...";
+    els.liveStatusSub.textContent = "Loading road geometry along this route...";
+    renderLiveBar();
+
+    const frames = await buildSimulationFrames(active);
+    if (state.live.mode !== "sim" || frames.length < 2) {
+      stopLiveTracking({ keepDot: false });
+      return;
+    }
+
+    state.live.simFrames = frames;
+    state.live.simIndex = 0;
+    await handleLivePosition(frames[0].lat, frames[0].lng, 25, "sim", frames[0]);
+
+    state.live.simTimer = setInterval(() => {
+      if (state.live.mode !== "sim") {
+        clearInterval(state.live.simTimer);
+        state.live.simTimer = null;
+        return;
+      }
+      state.live.simIndex += 1;
+      if (state.live.simIndex >= state.live.simFrames.length) {
+        state.live.simIndex = state.live.simFrames.length - 1;
+      }
+      const frame = state.live.simFrames[state.live.simIndex];
+      handleLivePosition(frame.lat, frame.lng, 25, "sim", frame);
+    }, 130);
   }
 
   // ---- Leaflet Geographic Map Rendering (Only shows active queried route!) ----
@@ -2104,10 +2547,16 @@
   // ---- Form & Button Wiring ----
   els.queryForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (state.live.mode === "sim") {
+      stopLiveTracking({ keepDot: false });
+    }
     runQuery(true);
   });
 
   els.btnSwapStops.addEventListener("click", () => {
+    if (state.live.mode === "sim") {
+      stopLiveTracking({ keepDot: false });
+    }
     const tmp = els.inputSource.value;
     els.inputSource.value = els.inputDest.value;
     els.inputDest.value = tmp;
@@ -2115,6 +2564,9 @@
   });
 
   els.btnSameStop.addEventListener("click", () => {
+    if (state.live.mode === "sim") {
+      stopLiveTracking({ keepDot: false });
+    }
     const src = els.inputSource.value.trim() || "Bengaluru";
     els.inputSource.value = src;
     els.inputDest.value = src;
@@ -2122,6 +2574,7 @@
   });
 
   function clearDisplayedRoute() {
+    stopLiveTracking({ keepDot: false });
     state.lastResult = null;
     state.selectedAltIndex = 0;
     hideError();
@@ -2137,6 +2590,28 @@
     els.inputDest.value = "";
     clearDisplayedRoute();
   });
+
+  if (els.btnMyLocation) {
+    els.btnMyLocation.addEventListener("click", startLiveGps);
+  }
+  if (els.btnLiveGps) {
+    els.btnLiveGps.addEventListener("click", startLiveGps);
+  }
+  if (els.btnSimMove) {
+    els.btnSimMove.addEventListener("click", startSimulatedMove);
+  }
+  if (els.btnLiveStop) {
+    els.btnLiveStop.addEventListener("click", () => stopLiveTracking({ keepDot: false }));
+  }
+  if (els.btnLiveRecenter) {
+    els.btnLiveRecenter.addEventListener("click", () => {
+      state.live.followCamera = true;
+      if (state.live.userLatLng && leafletMap) {
+        leafletMap.panTo(state.live.userLatLng, { animate: true, duration: 0.35 });
+      }
+      renderLiveBar();
+    });
+  }
 
   [els.inputSource, els.inputDest].forEach((inputEl) => {
     inputEl.addEventListener("input", () => {

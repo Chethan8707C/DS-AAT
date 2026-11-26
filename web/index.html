@@ -130,12 +130,34 @@
       </form>
     </div>
 
+    <!-- Live Moving Status Bar (shown only when GPS tracking or route movement is active) -->
+    <div id="live-status-bar" class="live-status-bar hidden" role="status" aria-live="polite">
+      <div class="live-status-head">
+        <span class="live-pulse-dot" aria-hidden="true"></span>
+        <strong id="live-status-title">Live location active</strong>
+        <div class="live-status-actions">
+          <button id="btn-live-recenter" type="button" class="mini-btn hidden" title="Center map on your moving location">Center</button>
+          <button id="btn-live-stop" type="button" class="mini-btn danger" title="Stop live location tracking">Stop</button>
+        </div>
+      </div>
+      <div id="live-status-sub" class="live-status-sub">Detecting your current stop...</div>
+    </div>
+
     <div class="gm-directions-body">
       <div id="result-error" class="alert-error hidden" role="alert"></div>
 
       <div class="gm-status-row">
         <span id="result-badge" class="result-badge neutral">Ready</span>
         <span id="result-meta" class="result-meta">Enter starting point and destination to show route on map.</span>
+      </div>
+
+      <!-- Live Moving Controls (shown when an active route is displayed) -->
+      <div id="live-controls-bar" class="live-controls-bar hidden">
+        <span class="live-controls-label">On the move?</span>
+        <div class="live-controls-btns">
+          <button id="btn-live-gps" type="button" class="btn-live-chip" title="Follow your real GPS location and auto-update stops while moving">Live GPS</button>
+          <button id="btn-sim-move" type="button" class="btn-live-chip primary" title="Preview moving along this route to see stops update live">&#9654; Move Along Route</button>
+        </div>
       </div>
 
       <!-- Alternative Transit Options (Google Maps style list) -->
@@ -177,11 +199,21 @@
   <!-- Expand button when panel is collapsed -->
   <button id="btn-expand-directions" type="button" class="gm-expand-fab hidden">Directions &#10095;</button>
 
+  <!-- Google Maps-style Live Location (GPS) button above zoom controls -->
+  <button id="btn-my-location" type="button" class="gm-gps-fab" title="Track my live location (auto-updates route when moving)" aria-label="Track my live location">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.2"></circle>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+      <circle cx="12" cy="12" r="7.5" stroke-opacity="0.35"></circle>
+    </svg>
+  </button>
+
   <!-- Map Legend Pill (bottom right, shown only when route is displayed) -->
   <div id="map-legend" class="gm-map-legend hidden">
     <span><i class="legend-dot src"></i> Origin</span>
     <span><i class="legend-dot transfer"></i> Transfer</span>
     <span><i class="legend-dot dst"></i> Destination</span>
+    <span><i class="legend-dot live"></i> You (Moving)</span>
     <span><i class="legend-line highlight"></i> Selected Route</span>
     <span><i class="legend-line closed"></i> Closed</span>
     <span class="legend-tip">Drag stops to adjust pins</span>
