@@ -287,35 +287,35 @@
         <span class="deliv-num">1</span>
         <div>
           <h3>Working Route Query Tool</h3>
-          <p>Google-Maps-style web UI + Java HTTP server + CLI/REPL (<code>JourneyCli.java</code>) backed by pre-indexed <code>TransitNetwork</code>.</p>
+          <p><strong>Where in web app:</strong> Left <em>Directions</em> card &amp; live map (plus <em>Edit Network / Presets</em> for custom routes). Enter any two stops (or click <em>Same Stop</em> for a 0-bus trip) — repeated queries reuse the indexed graph without rebuilding.</p>
         </div>
       </div>
       <div class="deliv-item">
         <span class="deliv-num">2</span>
         <div>
-          <h3>Minimum-Bus Search &amp; Reconstruction</h3>
-          <p>Route-level BFS with dual <code>visitedRoute</code> &amp; <code>visitedStop</code> pruning returns fewest boarded buses, ordered routes, and transfer stops in <em>O(R + A)</em>.</p>
+          <h3>Minimum-Bus Search &amp; Route Reconstruction</h3>
+          <p><strong>Where in web app:</strong> <em>Best Route (Fewest Buses)</em> &amp; the <em>Why This Takes Fewer Buses</em> card. Counts boarded buses rather than passed stops (e.g. <code>Davangere &rarr; Bommanahalli</code> takes <strong>2 buses</strong> via <code>Majestic</code> instead of a 4-bus stop-shortcut), reconstructing every bus and transfer stop on the map.</p>
         </div>
       </div>
       <div class="deliv-item">
         <span class="deliv-num">3</span>
         <div>
           <h3>Readable Journey &amp; Closure Handling</h3>
-          <p>Live closure toggles re-query without rebuilding the graph; timeline shows boarding, changes, and clear unreachable reasons.</p>
+          <p><strong>Where in web app:</strong> Plain-English <em>Step-by-Step Directions</em> timeline &amp; <em>Routes &amp; Closures</em> drawer. Toggle any bus closed to reroute immediately without reloading or rebuilding the network, or get a clear unreachable message when disconnected.</p>
         </div>
       </div>
       <div class="deliv-item">
         <span class="deliv-num">4</span>
         <div>
-          <h3>Disconnected &amp; Overlapping Tests</h3>
-          <p>Automated Java suite tests disconnected graphs, dense overlapping hubs, and full 400-route / 40,000-appearance limits.</p>
+          <h3>Disconnected &amp; Overlapping Network Tests</h3>
+          <p><strong>Where in web app:</strong> Click <em>Run All Java Tests</em> below to run all automated checks (disconnected components, 200+ overlapping hub routes, closures, and full <strong>400 routes / 40,000 appearances</strong>), or try the <em>Disconnected</em> &amp; <em>Overlapping (42)</em> presets.</p>
         </div>
       </div>
     </div>
 
     <div class="demo-callout">
-      <strong>Demo Walkthrough:</strong>
-      1) Load an unseen network in <em>Edit Network / Presets</em>, 2) Toggle a route closed in <em>Routes &amp; Closures</em> and observe instant rerouting without rebuilding, 3) Compare <code>Min Bus vs Stops</code> (<code>A &rarr; Z</code>: <code>LongSingleBus</code> takes <strong>1 bus</strong> across 7 stops vs. <strong>3 buses</strong> across 3 hops).
+      <strong>Quick 3-Step Demo in This Web App:</strong>
+      1) Paste an unseen network or click <em>Illustrative (R1, R2)</em> in <em>Edit Network / Presets</em>, 2) Disable a route in <em>Routes &amp; Closures</em> and re-query without rebuilding, 3) Query <code>Davangere &rarr; Bommanahalli</code> (or preset <em>Min Bus vs Stops</em>) to show why fewer buses beats fewer stops.
     </div>
 
     <div class="drawer-subhead">
