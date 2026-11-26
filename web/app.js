@@ -1128,7 +1128,7 @@
       const bestChanges = Math.max(0, res.busCount - 1);
       const shortChanges = Math.max(0, cmp.busesUsed - 1);
       els.comparisonTitle.textContent = "Why This Takes Fewer Buses";
-      els.comparisonTag.textContent = `${res.busCount} buses vs ${cmp.busesUsed}`;
+      els.comparisonTag.textContent = `${res.busCount} ${res.busCount === 1 ? "bus" : "buses"} vs ${cmp.busesUsed}`;
 
       const cards = document.createElement("div");
       cards.className = "comparison-cards";
