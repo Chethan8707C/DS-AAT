@@ -1,0 +1,10 @@
+# Batch queries executed against samples/city_network.txt without rebuilding the network
+Bommanahalli -> Hubballi
+Bommanahalli -> DSCE Campus
+Davangere -> Bommanahalli
+Puttur -> Basavakalyan
+Bengaluru -> Hubballi
+Bengaluru -> Hubballi | inactive: KSRTC-Airavat-Hubballi
+Bengaluru -> Mumbai
+Bengaluru -> Bengaluru
+Bengaluru -> MM Hills

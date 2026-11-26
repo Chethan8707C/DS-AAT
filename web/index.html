@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transit Maps - The City That Couldn't Find Its Way</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Full-Screen Map Stage -->
+  <div class="map-stage">
+    <div id="street-map" aria-label="Interactive street transit map"></div>
+
+    <div id="schematic-wrap" class="schematic-wrap hidden">
+      <svg id="network-svg" viewBox="0 0 920 520" preserveAspectRatio="xMidYMid meet" aria-label="Schematic transit graph">
+        <defs>
+          <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <circle cx="12" cy="12" r="1" fill="#1e293b"></circle>
+          </pattern>
+          <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="3.5" result="blur"></feGaussianBlur>
+            <feMerge>
+              <feMergeNode in="blur"></feMergeNode>
+              <feMergeNode in="SourceGraphic"></feMergeNode>
+            </feMerge>
+          </filter>
+        </defs>
+        <rect width="920" height="520" fill="url(#dot-grid)"></rect>
+        <g id="svg-scene">
+          <g id="layer-edges"></g>
+          <g id="layer-highlight"></g>
+          <g id="layer-nodes"></g>
+        </g>
+      </svg>
+
+      <div id="stop-popover" class="stop-popover hidden">
+        <div class="stop-popover-head">
+          <strong id="popover-stop-name"></strong>
+          <button id="popover-close" type="button" class="btn-close" aria-label="Close">&times;</button>
+        </div>
+        <div id="popover-routes" class="popover-routes"></div>
+        <div class="popover-actions">
+          <button id="popover-set-src" type="button" class="btn-primary-sm">Directions from here</button>
+          <button id="popover-set-dst" type="button" class="btn-secondary-sm">Directions to here</button>
+        </div>
+      </div>
+
+      <div class="schematic-zoom-controls">
+        <button id="btn-zoom-in" type="button" class="gm-round-btn" title="Zoom in">+</button>
+        <button id="btn-zoom-out" type="button" class="gm-round-btn" title="Zoom out">-</button>
+        <button id="btn-zoom-reset" type="button" class="gm-round-btn" title="Reset view">Fit</button>
+      </div>
+    </div>
+
+    <div id="map-scale-banner" class="map-scale-banner hidden"></div>
+    <div id="tile-fallback-banner" class="tile-fallback-banner hidden">
+      Street map tiles offline; switch to <strong>Schematic</strong> view or continue using interactive stop markers.
+    </div>
+  </div>
+
+  <!-- Top Floating Navigation Pills (Google Maps style) -->
+  <div class="gm-top-bar">
+    <div class="gm-pill-group">
+      <button type="button" class="gm-chip active" data-drawer="none" id="btn-open-directions">
+        <span class="gm-chip-dot blue"></span> Directions
+      </button>
+      <button type="button" class="gm-chip" data-drawer="routes" id="btn-drawer-routes">
+        Routes &amp; Closures <span id="chip-routes-count" class="chip-badge">0</span>
+      </button>
+      <button type="button" class="gm-chip" data-drawer="network" id="btn-drawer-network">
+        Edit Network / Presets
+      </button>
+      <button type="button" class="gm-chip" data-drawer="mongo" id="btn-drawer-mongo">
+        <span id="db-dot" class="gm-chip-dot amber"></span>
+        <span id="db-chip-label">MongoDB</span>
+      </button>
+      <button type="button" class="gm-chip" data-drawer="deliverables" id="btn-drawer-deliverables">
+        Deliverables &amp; Tests
+      </button>
+    </div>
+
+    <div class="gm-right-controls">
+      <div class="telemetry-pill" title="Pre-indexed graph stats (reused across queries without rebuilding)">
+        <span id="stat-routes">0</span> routes &middot;
+        <span id="stat-stops">0</span> stops &middot;
+        <span id="stat-appearances">0</span> stops/routes &middot;
+        indexed <strong id="stat-build-ms">0 ms</strong>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Map view mode">
+        <button type="button" class="mode-btn active" id="btn-mode-street">Street Map</button>
+        <button type="button" class="mode-btn" id="btn-mode-schematic">Schematic</button>
+      </div>
+      <button type="button" class="gm-chip" id="btn-fit-route" title="Center map on selected journey">Fit Route</button>
+      <button type="button" class="gm-chip" id="btn-fit-all" title="Zoom out to show entire network">Fit All</button>
+    </div>
+  </div>
+
+  <!-- Left Floating Google-Maps-Style Directions Card -->
+  <aside id="directions-panel" class="gm-directions-panel is-compact">
+    <div class="gm-directions-header">
+      <div class="gm-brand-row">
+        <div>
+          <h1>Transit Route Planner</h1>
+          <p>Find bus routes with the fewest transfers</p>
+        </div>
+        <button id="btn-collapse-directions" type="button" class="gm-icon-btn" title="Collapse panel" aria-label="Collapse panel">&#10094;</button>
+      </div>
+
+      <form id="query-form" class="gm-search-box">
+        <div class="gm-inputs-stack">
+          <div class="gm-input-row">
+            <span class="gm-marker-icon origin" aria-hidden="true"></span>
+            <input id="input-source" list="stops-datalist" placeholder="Choose starting stop, or click map..." required autocomplete="off">
+          </div>
+          <div class="gm-input-divider"></div>
+          <div class="gm-input-row">
+            <span class="gm-marker-icon dest" aria-hidden="true"></span>
+            <input id="input-dest" list="stops-datalist" placeholder="Choose destination, or click map..." required autocomplete="off">
+          </div>
+        </div>
+        <button id="btn-swap-stops" type="button" class="gm-swap-btn" title="Reverse starting point and destination" aria-label="Swap origin and destination">&#8645;</button>
+        <datalist id="stops-datalist"></datalist>
+
+        <div class="gm-search-actions">
+          <button type="submit" class="btn-gm-primary">Find Route</button>
+          <button id="btn-same-stop" type="button" class="btn-gm-secondary" title="Check starting and ending at the same bus stop (0 buses)">Same Stop</button>
+          <button id="btn-clear-route" type="button" class="btn-gm-secondary" title="Clear route and show simple map">Clear</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="gm-directions-body">
+      <div id="result-error" class="alert-error hidden" role="alert"></div>
+
+      <div class="gm-status-row">
+        <span id="result-badge" class="result-badge neutral">Ready</span>
+        <span id="result-meta" class="result-meta">Enter starting point and destination to show route on map.</span>
+      </div>
+
+      <!-- Alternative Transit Options (Google Maps style list) -->
+      <div id="alternatives-box" class="gm-alternatives hidden">
+        <div class="gm-section-title">Choose Your Route (click to view on map)</div>
+        <div id="alternatives-list" class="alternatives-list"></div>
+      </div>
+
+      <div id="result-unreachable" class="alert-warning hidden"></div>
+
+      <!-- Plain-Language Explainer: Fewer Buses vs Shorter-Stop Shortcut -->
+      <div id="comparison-box" class="comparison-box hidden">
+        <div class="comparison-header">
+          <strong id="comparison-title">Why This Takes Fewer Buses</strong>
+          <span id="comparison-tag" class="tag-pill"></span>
+        </div>
+        <div id="comparison-text" class="comparison-text"></div>
+      </div>
+
+      <!-- Vertical Google-Maps-Style Step-by-Step Timeline -->
+      <div id="result-details" class="gm-itinerary-section hidden">
+        <div class="gm-summary-pills">
+          <div>
+            <span class="gm-mini-label">Routes</span>
+            <div id="summary-routes" class="pill-chain"></div>
+          </div>
+          <div>
+            <span class="gm-mini-label">Change At</span>
+            <div id="summary-transfers" class="pill-chain"></div>
+          </div>
+        </div>
+
+        <div class="gm-section-title">Step-by-Step Directions</div>
+        <ol id="itinerary-list" class="gm-timeline"></ol>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Expand button when panel is collapsed -->
+  <button id="btn-expand-directions" type="button" class="gm-expand-fab hidden">Directions &#10095;</button>
+
+  <!-- Map Legend Pill (bottom right, shown only when route is displayed) -->
+  <div id="map-legend" class="gm-map-legend hidden">
+    <span><i class="legend-dot src"></i> Origin</span>
+    <span><i class="legend-dot transfer"></i> Transfer</span>
+    <span><i class="legend-dot dst"></i> Destination</span>
+    <span><i class="legend-line highlight"></i> Selected Route</span>
+    <span><i class="legend-line closed"></i> Closed</span>
+    <span class="legend-tip">Drag stops to adjust pins</span>
+  </div>
+
+  <!-- Slide-over Drawer: Routes & Closures -->
+  <section id="drawer-routes" class="gm-drawer hidden" aria-label="Routes and closures">
+    <div class="drawer-head">
+      <div>
+        <h2>Routes &amp; Live Closures</h2>
+        <p class="hint-text">Toggle any route closed/open without rebuilding the graph, or edit/add routes.</p>
+      </div>
+      <button type="button" class="drawer-close" data-close-drawer>&times;</button>
+    </div>
+    <div class="drawer-toolbar">
+      <button id="btn-enable-all" type="button" class="btn-ghost-sm">Enable All Routes</button>
+      <button id="btn-toggle-add-route" type="button" class="btn-primary-sm">+ Add Route</button>
+    </div>
+    <form id="add-route-form" class="inline-editor hidden">
+      <div class="inline-editor-grid">
+        <input id="add-route-name" type="text" placeholder="Route name (e.g. R3)" required>
+        <input id="add-route-stops" type="text" placeholder="Stops (e.g. Bengaluru, Chitradurga, Hubballi)" required>
+      </div>
+      <div class="inline-editor-actions">
+        <button type="submit" class="btn-primary-sm">Save New Route</button>
+        <button id="btn-cancel-add" type="button" class="btn-ghost-sm">Cancel</button>
+      </div>
+    </form>
+    <div id="route-list" class="route-list"></div>
+  </section>
+
+  <!-- Slide-over Drawer: Edit Network / Presets -->
+  <section id="drawer-network" class="gm-drawer hidden" aria-label="Network input and presets">
+    <div class="drawer-head">
+      <div>
+        <h2>Input Routes &amp; Presets</h2>
+        <p class="hint-text">Paste any unseen route network or load a preset test scenario.</p>
+      </div>
+      <button type="button" class="drawer-close" data-close-drawer>&times;</button>
+    </div>
+    <div class="preset-chips" role="group" aria-label="Network presets">
+      <button type="button" class="chip-btn" data-preset="karnataka">Karnataka State</button>
+      <button type="button" class="chip-btn" data-preset="bengaluru">Bengaluru Local</button>
+      <button type="button" class="chip-btn" data-preset="illustrative">Illustrative (R1, R2)</button>
+      <button type="button" class="chip-btn" data-preset="min_bus_vs_stops">Min Bus vs Stops</button>
+      <button type="button" class="chip-btn" data-preset="disconnected">Disconnected</button>
+      <button type="button" class="chip-btn" data-preset="overlapping">Overlapping (42)</button>
+      <button type="button" class="chip-btn" data-preset="max_scale">Max Scope (400x40k)</button>
+    </div>
+    <label for="network-textarea" class="sr-only">Route definitions</label>
+    <textarea id="network-textarea" rows="12" spellcheck="false" placeholder="R1 = [1, 2, 7]&#10;R2 = [3, 6, 7]"></textarea>
+    <div class="network-footer">
+      <span class="hint-text">Supports <code>R1=[1,2,7]</code>, <code>R1: A, B</code>, or JSON.</span>
+      <button id="btn-apply-network" type="button" class="btn-primary-sm">Load &amp; Index</button>
+    </div>
+    <div id="network-error" class="alert-error hidden" role="alert"></div>
+  </section>
+
+  <!-- Slide-over Drawer: MongoDB Atlas Saved Networks & Query History -->
+  <section id="drawer-mongo" class="gm-drawer hidden" aria-label="MongoDB persistence">
+    <div class="drawer-head">
+      <div>
+        <h2>MongoDB Atlas Persistence</h2>
+        <p id="db-target-info" class="hint-text">Checking database connection...</p>
+      </div>
+      <button type="button" class="drawer-close" data-close-drawer>&times;</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-subhead">
+        <h3>Save Current Network &amp; Closures</h3>
+        <button id="btn-refresh-db" type="button" class="btn-ghost-sm">Refresh</button>
+      </div>
+      <form id="db-save-form" class="db-save-row">
+        <input id="input-db-name" type="text" placeholder="Network name (e.g. CityCore)" required>
+        <button type="submit" class="btn-primary-sm">Save to DB</button>
+      </form>
+      <div id="db-feedback" class="db-feedback hidden"></div>
+      <div id="db-networks-list" class="db-networks-list"></div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-subhead">
+        <h3>Recent Query History</h3>
+        <button id="btn-refresh-history" type="button" class="btn-ghost-sm">Refresh</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <p class="hint-text">No queries logged yet.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal / Wide Drawer: Deliverables & Java Tests -->
+  <section id="drawer-deliverables" class="gm-drawer gm-drawer-wide hidden" aria-label="Deliverables and tests">
+    <div class="drawer-head">
+      <div>
+        <h2>Problem Statement Deliverables &amp; Live Java Tests</h2>
+        <p class="hint-text">All requirements from "The City That Couldn't Find Its Way" verified against the Java engine.</p>
+      </div>
+      <button type="button" class="drawer-close" data-close-drawer>&times;</button>
+    </div>
+
+    <div class="deliverables-grid">
+      <div class="deliv-item">
+        <span class="deliv-num">1</span>
+        <div>
+          <h3>Working Route Query Tool</h3>
+          <p>Google-Maps-style web UI + Java HTTP server + CLI/REPL (<code>JourneyCli.java</code>) backed by pre-indexed <code>TransitNetwork</code>.</p>
+        </div>
+      </div>
+      <div class="deliv-item">
+        <span class="deliv-num">2</span>
+        <div>
+          <h3>Minimum-Bus Search &amp; Reconstruction</h3>
+          <p>Route-level BFS with dual <code>visitedRoute</code> &amp; <code>visitedStop</code> pruning returns fewest boarded buses, ordered routes, and transfer stops in <em>O(R + A)</em>.</p>
+        </div>
+      </div>
+      <div class="deliv-item">
+        <span class="deliv-num">3</span>
+        <div>
+          <h3>Readable Journey &amp; Closure Handling</h3>
+          <p>Live closure toggles re-query without rebuilding the graph; timeline shows boarding, changes, and clear unreachable reasons.</p>
+        </div>
+      </div>
+      <div class="deliv-item">
+        <span class="deliv-num">4</span>
+        <div>
+          <h3>Disconnected &amp; Overlapping Tests</h3>
+          <p>Automated Java suite tests disconnected graphs, dense overlapping hubs, and full 400-route / 40,000-appearance limits.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="demo-callout">
+      <strong>Demo Walkthrough:</strong>
+      1) Load an unseen network in <em>Edit Network / Presets</em>, 2) Toggle a route closed in <em>Routes &amp; Closures</em> and observe instant rerouting without rebuilding, 3) Compare <code>Min Bus vs Stops</code> (<code>A &rarr; Z</code>: <code>LongSingleBus</code> takes <strong>1 bus</strong> across 7 stops vs. <strong>3 buses</strong> across 3 hops).
+    </div>
+
+    <div class="drawer-subhead">
+      <h3>Automated Java Diagnostic Suite</h3>
+      <button id="btn-run-tests" type="button" class="btn-primary-sm">Run All Java Tests</button>
+    </div>
+    <div id="test-summary-bar" class="test-summary-bar hidden"></div>
+    <div class="table-wrap">
+      <table class="test-table">
+        <thead>
+          <tr>
+            <th>Test Case</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Duration</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="test-table-body">
+          <tr>
+            <td colspan="5" class="muted-cell">Click "Run All Java Tests" to execute the backend suite.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
