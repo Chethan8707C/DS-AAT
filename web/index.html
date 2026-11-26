@@ -68,12 +68,8 @@
       <button type="button" class="gm-chip" data-drawer="routes" id="btn-drawer-routes">
         Routes &amp; Closures <span id="chip-routes-count" class="chip-badge">0</span>
       </button>
-      <button type="button" class="gm-chip" data-drawer="network" id="btn-drawer-network">
+      <button type="button" class="gm-chip" data-drawer="network" id="btn-drawer-network" title="Load an unseen network or preset scenario (up to 400 routes)">
         Edit Network / Presets
-      </button>
-      <button type="button" class="gm-chip" data-drawer="mongo" id="btn-drawer-mongo">
-        <span id="db-dot" class="gm-chip-dot amber"></span>
-        <span id="db-chip-label">MongoDB</span>
       </button>
       <button type="button" class="gm-chip" data-drawer="deliverables" id="btn-drawer-deliverables">
         Deliverables &amp; Tests
@@ -91,8 +87,6 @@
         <button type="button" class="mode-btn active" id="btn-mode-street">Street Map</button>
         <button type="button" class="mode-btn" id="btn-mode-schematic">Schematic</button>
       </div>
-      <button type="button" class="gm-chip" id="btn-fit-route" title="Center map on selected journey">Fit Route</button>
-      <button type="button" class="gm-chip" id="btn-fit-all" title="Zoom out to show entire network">Fit All</button>
     </div>
   </div>
 
@@ -276,40 +270,6 @@
       <button id="btn-apply-network" type="button" class="btn-primary-sm">Load &amp; Index</button>
     </div>
     <div id="network-error" class="alert-error hidden" role="alert"></div>
-  </section>
-
-  <!-- Slide-over Drawer: MongoDB Atlas Saved Networks & Query History -->
-  <section id="drawer-mongo" class="gm-drawer hidden" aria-label="MongoDB persistence">
-    <div class="drawer-head">
-      <div>
-        <h2>MongoDB Atlas Persistence</h2>
-        <p id="db-target-info" class="hint-text">Checking database connection...</p>
-      </div>
-      <button type="button" class="drawer-close" data-close-drawer>&times;</button>
-    </div>
-
-    <div class="drawer-section">
-      <div class="drawer-subhead">
-        <h3>Save Current Network &amp; Closures</h3>
-        <button id="btn-refresh-db" type="button" class="btn-ghost-sm">Refresh</button>
-      </div>
-      <form id="db-save-form" class="db-save-row">
-        <input id="input-db-name" type="text" placeholder="Network name (e.g. CityCore)" required>
-        <button type="submit" class="btn-primary-sm">Save to DB</button>
-      </form>
-      <div id="db-feedback" class="db-feedback hidden"></div>
-      <div id="db-networks-list" class="db-networks-list"></div>
-    </div>
-
-    <div class="drawer-section">
-      <div class="drawer-subhead">
-        <h3>Recent Query History</h3>
-        <button id="btn-refresh-history" type="button" class="btn-ghost-sm">Refresh</button>
-      </div>
-      <div id="history-list" class="history-list">
-        <p class="hint-text">No queries logged yet.</p>
-      </div>
-    </div>
   </section>
 
   <!-- Modal / Wide Drawer: Deliverables & Java Tests -->

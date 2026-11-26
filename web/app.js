@@ -403,8 +403,6 @@
     tileFallbackBanner: document.getElementById("tile-fallback-banner"),
     btnModeStreet: document.getElementById("btn-mode-street"),
     btnModeSchematic: document.getElementById("btn-mode-schematic"),
-    btnFitRoute: document.getElementById("btn-fit-route"),
-    btnFitAll: document.getElementById("btn-fit-all"),
     btnZoomIn: document.getElementById("btn-zoom-in"),
     btnZoomOut: document.getElementById("btn-zoom-out"),
     btnZoomReset: document.getElementById("btn-zoom-reset"),
@@ -419,16 +417,6 @@
     statAppearances: document.getElementById("stat-appearances"),
     statBuildMs: document.getElementById("stat-build-ms"),
     chipRoutesCount: document.getElementById("chip-routes-count"),
-    dbDot: document.getElementById("db-dot"),
-    dbChipLabel: document.getElementById("db-chip-label"),
-    dbTargetInfo: document.getElementById("db-target-info"),
-    dbSaveForm: document.getElementById("db-save-form"),
-    inputDbName: document.getElementById("input-db-name"),
-    dbFeedback: document.getElementById("db-feedback"),
-    dbNetworksList: document.getElementById("db-networks-list"),
-    btnRefreshDb: document.getElementById("btn-refresh-db"),
-    btnRefreshHistory: document.getElementById("btn-refresh-history"),
-    historyList: document.getElementById("history-list"),
     directionsPanel: document.getElementById("directions-panel"),
     mapLegend: document.getElementById("map-legend"),
     btnCollapseDirections: document.getElementById("btn-collapse-directions"),
@@ -438,7 +426,6 @@
     drawers: {
       routes: document.getElementById("drawer-routes"),
       network: document.getElementById("drawer-network"),
-      mongo: document.getElementById("drawer-mongo"),
       deliverables: document.getElementById("drawer-deliverables")
     },
     queryForm: document.getElementById("query-form"),
@@ -601,13 +588,6 @@
       state.schematicColors.set(r.name, SCHEMATIC_PALETTE[idx % SCHEMATIC_PALETTE.length]);
     });
 
-    if (data.dbStatus) {
-      updateDbStatusUI(data.dbStatus);
-    }
-    if (state.savedName) {
-      els.inputDbName.value = state.savedName;
-    }
-
     els.statRoutes.textContent = String(data.routeCount);
     els.statStops.textContent = String(data.uniqueStopCount);
     els.statAppearances.textContent = String(data.totalStopAppearances);
@@ -686,7 +666,9 @@
     state.activeDrawer = next;
 
     Object.entries(els.drawers).forEach(([key, el]) => {
-      el.classList.toggle("hidden", key !== next);
+      if (el) {
+        el.classList.toggle("hidden", key !== next);
+      }
     });
     els.drawerButtons.forEach((btn) => {
       const target = btn.dataset.drawer;
@@ -739,8 +721,6 @@
 
   els.btnModeStreet.addEventListener("click", () => switchMapMode("street"));
   els.btnModeSchematic.addEventListener("click", () => switchMapMode("schematic"));
-  els.btnFitRoute.addEventListener("click", () => fitCurrentMapView());
-  els.btnFitAll.addEventListener("click", () => fitAllStopsView());
 
   // ---- Route Manager ----
   function renderRouteManager() {
@@ -888,17 +868,6 @@
         source: els.inputSource.value.trim(),
         destination: els.inputDest.value.trim()
       });
-      if (state.savedName) {
-        await apiJson("/api/db/networks/save", {
-          method: "POST",
-          body: JSON.stringify({
-            name: state.savedName,
-            inactiveRoutes: Array.from(state.inactiveRoutes)
-          })
-        });
-        showDbFeedback(`Updated "${state.savedName}" in MongoDB.`, false);
-        refreshSavedNetworks();
-      }
     } catch (err) {
       showError(err.message);
     }
@@ -954,9 +923,6 @@
       renderRouteManager();
       renderLiveBar();
       renderActiveMap(shouldFit);
-      if (!isLiveMove) {
-        refreshQueryHistory();
-      }
     } catch (err) {
       if (err.name === "AbortError") {
         return;
@@ -2373,29 +2339,6 @@
     });
   }
 
-  function fitAllStopsView(coordsMapArg, stopsArg) {
-    if (state.mapMode !== "street" || !leafletMap) {
-      resetViewBox();
-      return;
-    }
-    const coordsMap = coordsMapArg || state.geoCoords;
-    const list = stopsArg || state.stops;
-    const targetCoords = [];
-    list.forEach((s) => {
-      const c = coordsMap.get(s);
-      if (c) targetCoords.push(c);
-    });
-    if (targetCoords.length === 0) return;
-
-    const bounds = window.L.latLngBounds(targetCoords);
-    const panelOpen = !els.directionsPanel.classList.contains("hidden");
-    leafletMap.fitBounds(bounds, {
-      paddingTopLeft: panelOpen && window.innerWidth > 860 ? [425, 95] : [45, 95],
-      paddingBottomRight: [55, 65],
-      maxZoom: 13
-    });
-  }
-
   // ---- Schematic SVG Mode (Only shows active queried route!) ----
   function renderSchematicSvg() {
     els.layerEdges.innerHTML = "";
@@ -2857,199 +2800,9 @@
     }
   });
 
-  // ---- MongoDB Persistence & History ----
-  function updateDbStatusUI(status) {
-    if (!status) return;
-    const isMongo = status.mode === "mongodb" && status.connected;
-    els.dbDot.className = `gm-chip-dot ${isMongo ? "green" : "amber"}`;
-    els.dbChipLabel.textContent = isMongo ? `MongoDB (${status.databaseName})` : "DB (Memory)";
-    els.dbTargetInfo.textContent = isMongo
-      ? `Connected to ${status.targetHost} (db: ${status.databaseName}).`
-      : (status.message || "In-memory fallback active.");
+  function syncClosuresToDb() {
+    // Background closure persistence is optional and intentionally silent in UI.
   }
-
-  function showDbFeedback(msg, isError) {
-    els.dbFeedback.textContent = msg;
-    els.dbFeedback.className = `db-feedback${isError ? " is-error" : ""}`;
-    els.dbFeedback.classList.remove("hidden");
-  }
-
-  async function syncClosuresToDb() {
-    if (!state.savedName) return;
-    try {
-      await apiJson("/api/db/closures", {
-        method: "POST",
-        body: JSON.stringify({
-          name: state.savedName,
-          inactiveRoutes: Array.from(state.inactiveRoutes)
-        })
-      });
-      refreshSavedNetworks();
-    } catch (err) {
-      showDbFeedback(err.message, true);
-    }
-  }
-
-  async function refreshSavedNetworks() {
-    try {
-      const res = await apiJson("/api/db/networks");
-      const list = res.networks || [];
-      els.dbNetworksList.innerHTML = "";
-      if (list.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "hint-text";
-        empty.textContent = "No networks saved yet. Enter a name above and click Save to DB.";
-        els.dbNetworksList.appendChild(empty);
-        return;
-      }
-
-      list.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = `db-network-item${item.name === state.savedName ? " is-active" : ""}`;
-
-        const meta = document.createElement("div");
-        const title = document.createElement("div");
-        title.className = "db-network-title";
-        title.textContent = item.name;
-        const sub = document.createElement("div");
-        sub.className = "db-network-sub";
-        const closedCount = (item.inactiveRoutes || []).length;
-        sub.textContent = `${item.routeCount} routes, ${item.uniqueStopCount} stops`
-          + (closedCount > 0 ? ` (${closedCount} closed)` : "");
-        meta.append(title, sub);
-
-        const actions = document.createElement("div");
-        actions.className = "db-network-actions";
-
-        const loadBtn = document.createElement("button");
-        loadBtn.type = "button";
-        loadBtn.className = "mini-btn";
-        loadBtn.textContent = "Load";
-        loadBtn.addEventListener("click", async () => {
-          try {
-            const loaded = await apiJson("/api/db/networks/load", {
-              method: "POST",
-              body: JSON.stringify({ name: item.name })
-            });
-            applyNetworkState(loaded, loaded.suggestedQuery);
-            showDbFeedback(`Loaded "${item.name}" from MongoDB.`, false);
-            refreshSavedNetworks();
-            setActiveDrawer("none");
-          } catch (err) {
-            showDbFeedback(err.message, true);
-          }
-        });
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "mini-btn danger";
-        delBtn.textContent = "Del";
-        delBtn.addEventListener("click", async () => {
-          try {
-            await apiJson("/api/db/networks/delete", {
-              method: "POST",
-              body: JSON.stringify({ name: item.name })
-            });
-            if (state.savedName === item.name) state.savedName = "";
-            showDbFeedback(`Deleted "${item.name}".`, false);
-            refreshSavedNetworks();
-          } catch (err) {
-            showDbFeedback(err.message, true);
-          }
-        });
-
-        actions.append(loadBtn, delBtn);
-        row.append(meta, actions);
-        els.dbNetworksList.appendChild(row);
-      });
-    } catch (err) {
-      showDbFeedback(err.message, true);
-    }
-  }
-
-  async function refreshQueryHistory() {
-    try {
-      const res = await apiJson("/api/db/history");
-      const items = res.history || [];
-      els.historyList.innerHTML = "";
-      if (items.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "hint-text";
-        empty.textContent = "No queries logged yet.";
-        els.historyList.appendChild(empty);
-        return;
-      }
-
-      items.forEach((h) => {
-        const row = document.createElement("div");
-        row.className = "history-item";
-
-        const meta = document.createElement("div");
-        const title = document.createElement("div");
-        title.className = "history-title";
-        const outcome = h.reachable
-          ? (h.busCount === 0 ? "0 buses" : `${h.busCount} ${h.busCount === 1 ? "bus" : "buses"} (${(h.routesUsed || []).join(" > ")})`)
-          : "No journey";
-        title.textContent = `${h.source} -> ${h.destination}  |  ${outcome}`;
-
-        const sub = document.createElement("div");
-        sub.className = "history-sub";
-        const closed = (h.inactiveRoutes || []).length > 0
-          ? `Closed: ${h.inactiveRoutes.join(", ")}`
-          : "All routes active";
-        sub.textContent = `${h.networkName || "(unsaved)"} · ${closed} · ${Number(h.queryTimeMs).toFixed(3)} ms`;
-        meta.append(title, sub);
-
-        const replayBtn = document.createElement("button");
-        replayBtn.type = "button";
-        replayBtn.className = "mini-btn";
-        replayBtn.textContent = "Replay";
-        replayBtn.addEventListener("click", () => {
-          els.inputSource.value = h.source;
-          els.inputDest.value = h.destination;
-          state.inactiveRoutes = new Set(h.inactiveRoutes || []);
-          renderRouteManager();
-          runQuery(true);
-          setActiveDrawer("none");
-        });
-
-        row.append(meta, replayBtn);
-        els.historyList.appendChild(row);
-      });
-    } catch (_) {
-      // Ignore history refresh failure
-    }
-  }
-
-  els.dbSaveForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const name = els.inputDbName.value.trim();
-    if (!name) return;
-    try {
-      const payload = {
-        name,
-        inactiveRoutes: Array.from(state.inactiveRoutes)
-      };
-      if (!state.isTruncatedPreview) {
-        payload.raw = els.networkTextarea.value;
-      }
-      const saved = await apiJson("/api/db/networks/save", {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-      applyNetworkState(saved, {
-        source: els.inputSource.value.trim(),
-        destination: els.inputDest.value.trim()
-      });
-      showDbFeedback(`Saved "${name}" to MongoDB.`, false);
-      refreshSavedNetworks();
-    } catch (err) {
-      showDbFeedback(err.message, true);
-    }
-  });
-
-  els.btnRefreshDb.addEventListener("click", refreshSavedNetworks);
-  els.btnRefreshHistory.addEventListener("click", refreshQueryHistory);
 
   // ---- Boot (start with a clean simple map until user enters a route) ----
   (async function init() {
@@ -3057,8 +2810,6 @@
     try {
       const data = await apiJson("/api/state");
       applyNetworkState(data, null);
-      refreshSavedNetworks();
-      refreshQueryHistory();
     } catch (err) {
       showError("Failed to load initial state: " + err.message);
     }
